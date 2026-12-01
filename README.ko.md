@@ -119,7 +119,7 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 
 - **`BP` (`BpMlpBaseline`)**: 표준 Backpropagation MLP (`D=16`, ReLU, Cross-Entropy).
   - *설계 이유*: Digital 기준선으로, 깊고 소자 편차가 있는 Analog Crossbar 환경에서 전역 역전파 weight-transport가 왜 열화되는지(순전파/역전파 가중치 불일치, 기울기 소실, $L=16\text{–}64$ hidden rank 붕괴) 대조 검증합니다.
-- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward에 L2 Normalization, **Class-wise Competitive Goodness (`CwComp`)** (클래스당 `4` 뉴런), **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})})$)를 결합한 모델.
+- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward에 L2 Normalization, **Class-wise Competitive Goodness (`CwComp`)** (클래스당 `4` 뉴런), **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})}) $)를 결합한 모델.
   - *설계 이유*: 역전파 weight-transport와 별도 synthetic negative pass를 제거해 입력당 단일 순전파만으로 Unipolar Analog MAC 타일에 직접 사상되도록 설계했으며, Skip 라우팅이 없을 때 발생하는 깊이별 Rank 감쇠를 측정하는 대조군 역할을 합니다.
 - **`S1_cropOn` (`FfModelS1`, `useCropSkip=True`)**: `S1`에 **Fixed-Mask Crop Skip**을 추가해 고정 채널 구간을 원본 입력(`rawCrop`)과 직전 은닉 상태(`prevCrop`)에 할당하고, 나머지 `computeDim = D - rawCrop - prevCrop` 채널만 신규 ReLU 연산에 배정합니다 (예: `2/2/12`, `4/4/8`).
   - *설계 이유*: 추가 Analog MAC이나 잔차 가산기(residual adder) 하드웨어 없이 단순 배선/인덱스 라우팅만으로 $L=16\text{–}64$ 심층 Rank 붕괴를 막고 원본 특징 기하를 보존합니다.

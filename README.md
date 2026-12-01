@@ -119,7 +119,7 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 
 - **`BP` (`BpMlpBaseline`)**: Standard Backpropagation MLP (`D=16`, ReLU, Cross-Entropy).
   - *Why*: Digital reference baseline; demonstrates why global backward weight-transport degrades on deep or mismatched analog crossbars (forward-backward weight mismatch, vanishing gradients, and hidden rank collapse across $L=16\text{–}64$).
-- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward using L2 normalization, **Class-wise Competitive Goodness (`CwComp`)** (`4` neurons/class), and **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})})$).
+- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward using L2 normalization, **Class-wise Competitive Goodness (`CwComp`)** (`4` neurons/class), and **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})}) $).
   - *Why*: Removes backward weight-transport and synthetic negative passes (single forward pass per input) so inference and local updates map directly onto unipolar analog MAC tiles; serves as the ablation control exposing rank decay without skip routing.
 - **`S1_cropOn` (`FfModelS1`, `useCropSkip=True`)**: `S1` plus **Fixed-Mask Crop Skip**, reserving fixed channel slices for raw input (`rawCrop`) and previous hidden state (`prevCrop`) while allocating `computeDim = D - rawCrop - prevCrop` to new ReLU features (e.g., `2/2/12` or `4/4/8`).
   - *Why*: Prevents deep rank collapse across $L=16\text{–}64$ layers and preserves raw input geometry using pure wire/index routing—requiring zero extra analog MACs or residual-adder hardware.

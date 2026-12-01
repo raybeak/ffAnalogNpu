@@ -15,36 +15,103 @@ Unified, KISS, atomic-swappable PoC combining a **Forward-Forward (FF) Decision 
 
 ---
 
-## Quickstart (Straight Out of Git)
+## RTG Reproduction Guide (Every Environment)
 
+Follow these atomic steps on any Linux, macOS, or Windows environment to verify both offline PoC benchmarks and live AI meta-calibration.
+
+### Step 0 — Prerequisites
+- **Python `3.11+`** (`3.12` tested) and `git`
+- **Pure NumPy + stdlib only** — zero GPU, CUDA, or PyTorch dependency required
+
+### Step 1 — Clone & Isolated Environment
+
+**Linux / macOS (`bash` / `zsh`)**:
 ```bash
-git clone <repo-url> ffAnalogNpu
+git clone https://github.com/raybeak/ffAnalogNpu.git
 cd ffAnalogNpu
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -e ".[dev]"
-
-# Run full automated test suite
-pytest -q
-
-# Run Stage S0 3-seed benchmark (BP vs ModeA vs S1 vs S2 vs S3)
-python -m ffAnalogNpu.core.benchmarkS0
-
-# Run interactive or CLI depth probe (L, best-epoch, clip)
-python -m ffAnalogNpu.core.depthProbe -L 128 --best-epoch --clip
 ```
 
-*(Optional live LLM calibration: copy `.env.example` to `.env` or export `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`. Default benchmarks and tests run 100% offline with zero keys.)*
+**Windows (`PowerShell`)**:
+```powershell
+git clone https://github.com/raybeak/ffAnalogNpu.git
+cd ffAnalogNpu
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+### Step 2 — Offline Verification Gate (Zero API Key)
+All core benchmarks and tests run 100% offline with zero external credentials:
+```bash
+pytest -q
+python -m ffAnalogNpu.core.benchmarkS0
+python -m ffAnalogNpu.core.stressBench
+python -m ffAnalogNpu.sim.analogTrain
+python -m ffAnalogNpu.calib.liveEval --backend oracle --cycles 14
+```
+
+### Step 3 — Live AI Meta-Calibrator (Your Own API)
+Use [.env.example](.env.example) as your environment template. Never commit real keys or pass API keys as CLI flags.
+
+#### 3a. Local OpenAI-Compatible Server (Ollama / vLLM / LM Studio)
+- **Linux / macOS**:
+  ```bash
+  LLM_API_BASE_URL="http://127.0.0.1:11434/v1" LLM_MODEL="qwen2.5:7b" \
+    python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+- **Windows (`PowerShell`)**:
+  ```powershell
+  $env:LLM_API_BASE_URL="http://127.0.0.1:11434/v1"; $env:LLM_MODEL="qwen2.5:7b"
+  python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+
+#### 3b. Hosted OpenAI-Compatible API (OpenAI / OpenRouter / Custom Gateway)
+- **Linux / macOS**:
+  ```bash
+  export LLM_API_BASE_URL="https://api.openai.com/v1"
+  export LLM_API_KEY="<your-api-key>"
+  export LLM_MODEL="gpt-4o-mini"
+  python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+- **Windows (`PowerShell`)**:
+  ```powershell
+  $env:LLM_API_BASE_URL="https://api.openai.com/v1"
+  $env:LLM_API_KEY="<your-api-key>"
+  $env:LLM_MODEL="gpt-4o-mini"
+  python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+- CLI overrides are also supported directly: `--base-url <url> --model <id> --timeout <sec> --out <path>`.
+
+#### 3c. Optional Pi CLI (`--backend pi`)
+```bash
+python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --thinking off --cycles 14 --timeout 30
+```
+*(Keep `--thinking off` for reasoning-capable models to avoid hidden CoT latency or output-token exhaustion.)*
+
+### Step 4 — Reading the Output JSON
+- `parseSuccessRate` — Fraction of calibration windows yielding valid clamped JSON (`1.0` expected for healthy endpoints).
+- `rollbackCount` — Number of proposals rejected by the offline `SafeAdvisoryCalibrator` accept-test gate.
+- `watchdogTripped` — `false` expected; trips to `true` after consecutive parse/sanitizer/regression faults and engages safe local PID fallback.
+- `p99CallMs` — 99th-percentile wall-clock latency per backend call in milliseconds.
+- `errorCount` / `lastError` — Secret-free exception counter and last diagnostic error string (empty `""` on clean runs).
 
 ---
 
 ## Entry Points (Human & AI Agent Reference)
 
-- **Interactive / CLI Depth Probe**: `python -m ffAnalogNpu.core.depthProbe` (prompts for `L`, `best-epoch`, `clip` when flags are omitted; supports `-L <int>`, `--best-epoch` / `--no-best-epoch`, `--clip` / `--no-clip`, `--epochs <int>`).
+- **Interactive / CLI Depth Probe**: `python -m ffAnalogNpu.core.depthProbe` (prompts for `L`, `best-epoch`, `clip` when flags are omitted; supports `-L <int>`, `--best-epoch` / `--no-best-epoch`, `--clip` / `--no-clip`, `--dataset {cluster,spiral,drift}`, `--analog`, `--raw-crop`, `--prev-crop`, `--epochs <int>`).
 - **Stage S0 Benchmark**: `python -m ffAnalogNpu.core.benchmarkS0` — writes `artifacts/s0Benchmark.json`.
 - **Stage S1 Analog Co-Sim**: `python -m ffAnalogNpu.sim.benchmarkS1` — writes `artifacts/s1SpecGate.json`.
+- **Nonlinear Spiral & Regression Stress Bench**: `python -m ffAnalogNpu.core.stressBench` — writes `artifacts/b2StressBench.json`.
+- **True Analog-in-the-Loop Training**: `python -m ffAnalogNpu.sim.analogTrain` — writes `artifacts/b3AnalogTrain.json`.
+- **Live-Ready Meta-Calibrator Eval**: `python -m ffAnalogNpu.calib.liveEval --backend {oracle,flaky_mock,openai,pi}` — writes `artifacts/c2LiveCalibReport.json` (or `--out <path>`).
 - **Verification Gate**: `pytest -q` — must pass before any commit or stage transition.
-- **Agent Contracts**: `src/ffAnalogNpu/types.py` (frozen constants & `ClassifierProtocol` / `MacBackendProtocol`) and `doc/swOpord.md` (atomic unit specs & AST gate).
+- **Agent Contracts**: `src/ffAnalogNpu/types.py` (frozen constants & `ClassifierProtocol` / `MacBackendProtocol`), `doc/swOpord.md` (Stage S0–S2 OPORD), and `doc/swPhase2Opord.md` (Phase 2 OPORD).
 
 ---
 

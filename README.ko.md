@@ -15,26 +15,90 @@ Edge Robotics를 위한 **Backpropagation-free Forward-Forward (FF) Decision Cor
 
 ---
 
-## Quickstart (Clone 직후 바로 실행)
+## RTG 재현 가이드 (모든 OS 환경)
 
+Linux, macOS, Windows 어느 환경에서든 아래 원자적 단계를 순서대로 따라 오프라인 PoC 벤치마크와 실시간 AI Meta-Calibrator를 바로 재현할 수 있습니다.
+
+### Step 0 — 사전 요구 사항
+- **Python `3.11+`** (`3.12` 검증 완료) 및 `git`
+- **Pure NumPy + Python stdlib 전용** — GPU, CUDA, PyTorch 의존성 없음
+
+### Step 1 — Clone 및 격리 가상환경 구성
+
+**Linux / macOS (`bash` / `zsh`)**:
 ```bash
-git clone <repo-url> ffAnalogNpu
+git clone https://github.com/raybeak/ffAnalogNpu.git
 cd ffAnalogNpu
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -e ".[dev]"
-
-# 전체 자동화 테스트 스위트 실행
-pytest -q
-
-# Stage S0 3-seed 벤치마크 실행 (BP vs ModeA vs S1 vs S2 vs S3)
-python -m ffAnalogNpu.core.benchmarkS0
-
-# 대화형 또는 CLI Depth Probe 실행 (L, best-epoch, clip)
-python -m ffAnalogNpu.core.depthProbe -L 128 --best-epoch --clip
 ```
 
-*(선택적 실시간 LLM Calibration: `.env.example`을 `.env`로 복사하거나 `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 환경변수를 설정하세요. 기본 벤치마크와 테스트는 API 키 없이 100% 오프라인으로 동작합니다.)*
+**Windows (`PowerShell`)**:
+```powershell
+git clone https://github.com/raybeak/ffAnalogNpu.git
+cd ffAnalogNpu
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+### Step 2 — 오프라인 검증 게이트 (API 키 불필요)
+모든 핵심 벤치마크와 테스트는 외부 크리덴셜 없이 100% 오프라인으로 동작합니다:
+```bash
+pytest -q
+python -m ffAnalogNpu.core.benchmarkS0
+python -m ffAnalogNpu.core.stressBench
+python -m ffAnalogNpu.sim.analogTrain
+python -m ffAnalogNpu.calib.liveEval --backend oracle --cycles 14
+```
+
+### Step 3 — 실시간 AI Meta-Calibrator 연동 (사용자 본인 API)
+환경 변수 템플릿으로 [.env.example](.env.example)을 참고하세요. 실제 API 키를 저장소에 커밋하거나 CLI 인자로 직접 전달하지 마세요.
+
+#### 3a. 로컬 OpenAI-Compatible 서버 (Ollama / vLLM / LM Studio)
+- **Linux / macOS**:
+  ```bash
+  LLM_API_BASE_URL="http://127.0.0.1:11434/v1" LLM_MODEL="qwen2.5:7b" \
+    python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+- **Windows (`PowerShell`)**:
+  ```powershell
+  $env:LLM_API_BASE_URL="http://127.0.0.1:11434/v1"; $env:LLM_MODEL="qwen2.5:7b"
+  python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+
+#### 3b. 클라우드 OpenAI-Compatible API (OpenAI / OpenRouter / Custom Gateway)
+- **Linux / macOS**:
+  ```bash
+  export LLM_API_BASE_URL="https://api.openai.com/v1"
+  export LLM_API_KEY="<your-api-key>"
+  export LLM_MODEL="gpt-4o-mini"
+  python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+- **Windows (`PowerShell`)**:
+  ```powershell
+  $env:LLM_API_BASE_URL="https://api.openai.com/v1"
+  $env:LLM_API_KEY="<your-api-key>"
+  $env:LLM_MODEL="gpt-4o-mini"
+  python -m ffAnalogNpu.calib.liveEval --backend openai --cycles 14 --timeout 30
+  ```
+- CLI 플래그로 직접 덮어쓰기도 지원합니다: `--base-url <url> --model <id> --timeout <sec> --out <path>`.
+
+#### 3c. 선택적 Pi CLI (`--backend pi`)
+```bash
+python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --thinking off --cycles 14 --timeout 30
+```
+*(Reasoning 지원 모델은 숨겨진 CoT 지연이나 output token 소진을 막기 위해 `--thinking off` 유지를 권장합니다.)*
+
+### Step 4 — 출력 JSON 해석
+- `parseSuccessRate`: 유효한 clamped JSON으로 파싱된 비율 (정상 엔드포인트 기준 `1.0` 기대).
+- `rollbackCount`: 오프라인 `SafeAdvisoryCalibrator` accept-test 게이트가 롤백한 제안 횟수.
+- `watchdogTripped`: 기본값 `false`; 연속 parse/sanitizer/regression fault 발생 시 `true`로 전환되며 안전한 로컬 PID fallback으로 전환됨.
+- `p99CallMs`: 백엔드 호출당 $p_{99}$ wall-clock 응답 시간 (`ms`).
+- `errorCount` / `lastError`: 시크릿이 포함되지 않은 예외 카운터 및 마지막 진단 에러 메시지 (정상 시 `0` / `""`).
 
 ---
 
@@ -43,8 +107,11 @@ python -m ffAnalogNpu.core.depthProbe -L 128 --best-epoch --clip
 - **대화형 / CLI Depth Probe**: `python -m ffAnalogNpu.core.depthProbe` (플래그 생략 시 `L`, `best-epoch`, `clip` 등을 순차 입력; `-L <int>`, `--best-epoch` / `--no-best-epoch`, `--clip` / `--no-clip`, `--dataset {cluster,spiral,drift}`, `--analog`, `--raw-crop`, `--prev-crop`, `--epochs` 지원; 실행 시 [README.md](README.md) 말미 타임스탬프 결과 자동 갱신, `--no-update-readme`로 비활성화 가능).
 - **Stage S0 벤치마크**: `python -m ffAnalogNpu.core.benchmarkS0` — `artifacts/s0Benchmark.json` 생성.
 - **Stage S1 Analog Co-Sim**: `python -m ffAnalogNpu.sim.benchmarkS1` — `artifacts/s1SpecGate.json` 생성.
+- **비선형 Spiral & 회귀 스트레스 벤치마크**: `python -m ffAnalogNpu.core.stressBench` — `artifacts/b2StressBench.json` 생성.
+- **True Analog-in-the-Loop 학습**: `python -m ffAnalogNpu.sim.analogTrain` — `artifacts/b3AnalogTrain.json` 생성.
+- **실시간 Meta-Calibrator 평가**: `python -m ffAnalogNpu.calib.liveEval --backend {oracle,flaky_mock,openai,pi}` — `artifacts/c2LiveCalibReport.json` (또는 `--out <path>`) 생성.
 - **검증 게이트**: `pytest -q` — 커밋 또는 단계 전환 전 반드시 통과해야 합니다.
-- **에이전트 계약**: [src/ffAnalogNpu/types.py](src/ffAnalogNpu/types.py) (고정 상수 및 `ClassifierProtocol` / `MacBackendProtocol`), [doc/swOpord.md](doc/swOpord.md) (원자적 유닛 명세 및 AST 게이트).
+- **에이전트 계약**: [src/ffAnalogNpu/types.py](src/ffAnalogNpu/types.py) (고정 상수 및 `ClassifierProtocol` / `MacBackendProtocol`), [doc/swOpord.md](doc/swOpord.md) (Stage S0–S2 OPORD), [doc/swPhase2Opord.md](doc/swPhase2Opord.md) (Phase 2 OPORD).
 
 ---
 

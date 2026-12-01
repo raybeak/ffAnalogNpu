@@ -1,4 +1,4 @@
-"""Idempotent README.md updater appending latest probe results with timestamp."""
+"""Idempotent README.md updater appending latest probe results as a Markdown table."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ def _defaultReadmePath() -> Path:
 
 
 def formatProbeSection(result: dict[str, Any], timestamp: str | None = None) -> str:
-    """Format a compact Markdown block summarizing the latest probe run."""
+    """Format a compact Markdown table summarizing the latest probe run."""
     ts = timestamp or datetime.now().astimezone().isoformat(timespec="seconds")
     crop = result.get("crop", {})
-    analogTag = f"analog(adc={result.get('adcBits')}b, vth={result.get('sigmaVth')})" if result.get("analog") else "digital"
+    analogTag = f"analog (adc={result.get('adcBits')}b, vth={result.get('sigmaVth')})" if result.get("analog") else "digital"
     lines = [
         START_MARKER,
         "---",
@@ -28,19 +28,19 @@ def formatProbeSection(result: dict[str, Any], timestamp: str | None = None) -> 
         "",
         f"- **Timestamp**: `{ts}`",
         (
-            f"- **Config**: `L={result['L']}`; `bestEpoch={result['bestEpoch']}`; "
-            f"`clip={result['clip']}`; `dataset={result.get('dataset', 'cluster')}`; "
-            f"`{analogTag}`; `crop={crop.get('raw', 2)}/{crop.get('prev', 2)}/{crop.get('compute', 12)}`; "
+            f"- **Config**: `L={result['L']}` | `bestEpoch={result['bestEpoch']}` | "
+            f"`clip={result['clip']}` | `dataset={result.get('dataset', 'cluster')}` | "
+            f"`{analogTag}` | `crop={crop.get('raw', 2)}/{crop.get('prev', 2)}/{crop.get('compute', 12)}` | "
             f"`seed={result.get('seed', 42)}`"
         ),
         "",
-        "`model;bestAcc;finalAcc;finalMinRank;elapsedMs`",
-        "",
+        "| Model | Best Acc | Final Acc | Final Min Rank | Elapsed |",
+        "| :--- | ---: | ---: | ---: | ---: |",
     ]
     for name, m in result["models"].items():
         bestStr = f"{m['bestAcc']:.4f} (ep {m['bestEpoch']})" if "bestAcc" in m else "—"
         lines.append(
-            f"- `{name}`;`{bestStr}`;`{m['finalAcc']:.4f}`;`{m['finalMinRank']:.3f}`;`{m['elapsedMs']:.2f} ms`"
+            f"| `{name}` | `{bestStr}` | `{m['finalAcc']:.4f}` | `{m['finalMinRank']:.3f}` | `{m['elapsedMs']:.2f} ms` |"
         )
     lines.append(END_MARKER)
     return "\n".join(lines) + "\n"

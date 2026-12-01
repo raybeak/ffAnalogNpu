@@ -46,6 +46,8 @@ def test_update_readme_appends_at_end_and_replaces_idempotently(tmp_path: pathli
     assert text1.startswith("# Demo\n\nExisting content.")
     assert text1.rstrip().endswith(END_MARKER)
     assert "2026-12-01T14:00:00+09:00" in text1
+    assert "| Model | Best Acc | Final Acc | Final Min Rank | Elapsed |" in text1
+    assert "| `S1_cropOn` | `0.9500 (ep 2)` | `0.9500` | `6.000` | `120.00 ms` |" in text1
     assert text1.count(START_MARKER) == 1
 
     # Second call must replace in-place, never duplicate

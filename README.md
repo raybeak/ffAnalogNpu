@@ -189,14 +189,14 @@ flowchart TD
 
 ## Latest Entrypoint Result
 
-- **Timestamp**: `2026-12-01T14:26:16+09:00`
-- **Config**: `L=64` | `bestEpoch=True` | `clip=True` | `dataset=cluster` | `analog (adc=10b, vth=0.1)` | `crop=4/4/8` | `seed=42`
+- **Timestamp**: `2026-12-01T16:58:20+09:00`
+- **Config**: `L=16` | `bestEpoch=True` | `clip=True` | `dataset=cluster` | `analog (adc=10b, vth=0.1)` | `crop=2/2/12` | `seed=42`
 
 | Model | Best Acc | Final Acc | Final Min Rank | Elapsed |
 | :--- | ---: | ---: | ---: | ---: |
-| `BP` | `0.2583 (ep 1)` | `0.2583` | `0.000` | `58473.81 ms` |
-| `S1_cropOff` | `0.9750 (ep 4)` | `0.9750` | `1.301` | `57380.90 ms` |
-| `S1_cropOn` | `0.9667 (ep 3)` | `0.9500` | `6.079` | `28416.10 ms` |
-| `S2_dopamine` | `0.9500 (ep 4)` | `0.9500` | `8.959` | `32326.36 ms` |
-| `S3_perturb` | `0.8083 (ep 7)` | `0.6917` | `5.911` | `66068.65 ms` |
+| `BP` | `0.8167 (ep 5)` | `0.7583` | `2.246` | `15392.37 ms` |
+| `S1_cropOff` | `0.9750 (ep 4)` | `0.9750` | `3.965` | `13840.25 ms` |
+| `S1_cropOn` | `0.9750 (ep 4)` | `0.9750` | `5.166` | `13445.99 ms` |
+| `S2_dopamine` | `0.9417 (ep 4)` | `0.9250` | `8.967` | `15135.54 ms` |
+| `S3_perturb` | `0.7167 (ep 7)` | `0.6167` | `4.186` | `30256.81 ms` |
 <!-- LATEST_PROBE_END -->

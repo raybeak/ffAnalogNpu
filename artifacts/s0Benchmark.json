@@ -7,72 +7,72 @@
   "depths": {
     "2": {
       "BP": {
-        "meanAcc": 0.9639,
-        "stdAcc": 0.0157,
-        "minHiddenRank": 5.236,
-        "meanMs": 58.69
+        "meanAcc": 0.95,
+        "stdAcc": 0.0297,
+        "minHiddenRank": 5.996,
+        "meanMs": 57.65
       },
       "S1_cropOff": {
         "meanAcc": 0.9778,
         "stdAcc": 0.0142,
         "minHiddenRank": 5.679,
-        "meanMs": 176.07
+        "meanMs": 174.58
       },
       "S1_cropOn": {
         "meanAcc": 0.9778,
-        "stdAcc": 0.0079,
-        "minHiddenRank": 6.341,
-        "meanMs": 176.32
+        "stdAcc": 0.0142,
+        "minHiddenRank": 6.858,
+        "meanMs": 179.39
       },
       "S2_dopamine": {
-        "meanAcc": 0.9194,
-        "stdAcc": 0.0478,
-        "minHiddenRank": 9.519,
-        "meanMs": 291.01
+        "meanAcc": 0.925,
+        "stdAcc": 0.0312,
+        "minHiddenRank": 10.106,
+        "meanMs": 291.62
       },
       "S3_perturb": {
-        "meanAcc": 0.7,
-        "stdAcc": 0.1132,
-        "minHiddenRank": 7.19,
-        "meanMs": 478.23
+        "meanAcc": 0.7778,
+        "stdAcc": 0.0171,
+        "minHiddenRank": 7.25,
+        "meanMs": 479.04
       },
       "ModeA_copied": {
         "meanAcc": 0.9194,
         "stdAcc": 0.0511,
         "minHiddenRank": 0.0,
-        "meanMs": 213.62
+        "meanMs": 211.8
       }
     },
     "4": {
       "BP": {
-        "meanAcc": 0.9528,
-        "stdAcc": 0.0079,
-        "minHiddenRank": 4.909,
-        "meanMs": 92.6
+        "meanAcc": 0.9583,
+        "stdAcc": 0.0236,
+        "minHiddenRank": 5.376,
+        "meanMs": 92.64
       },
       "S1_cropOff": {
         "meanAcc": 0.9806,
         "stdAcc": 0.0104,
         "minHiddenRank": 4.592,
-        "meanMs": 322.0
+        "meanMs": 321.12
       },
       "S1_cropOn": {
-        "meanAcc": 0.9722,
-        "stdAcc": 0.0079,
-        "minHiddenRank": 5.059,
-        "meanMs": 315.43
+        "meanAcc": 0.9778,
+        "stdAcc": 0.0104,
+        "minHiddenRank": 5.822,
+        "meanMs": 324.65
       },
       "S2_dopamine": {
-        "meanAcc": 0.8806,
-        "stdAcc": 0.0682,
-        "minHiddenRank": 7.825,
-        "meanMs": 501.98
+        "meanAcc": 0.9056,
+        "stdAcc": 0.0322,
+        "minHiddenRank": 9.444,
+        "meanMs": 515.26
       },
       "S3_perturb": {
-        "meanAcc": 0.6444,
-        "stdAcc": 0.0823,
-        "minHiddenRank": 7.917,
-        "meanMs": 865.3
+        "meanAcc": 0.7194,
+        "stdAcc": 0.0239,
+        "minHiddenRank": 6.379,
+        "meanMs": 860.92
       }
     }
   }

@@ -115,6 +115,33 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 
 ---
 
+## 모델 변형 및 설계 이유 (`BP`; `S1`; `S2`; `S3`)
+
+- **`BP` (`BpMlpBaseline`)**: 표준 Backpropagation MLP (`D=16`, ReLU, Cross-Entropy).
+  - *설계 이유*: Digital 기준선으로, 깊고 소자 편차가 있는 Analog Crossbar 환경에서 전역 역전파 weight-transport가 왜 열화되는지(순전파/역전파 가중치 불일치, 기울기 소실, $L=16\text{–}64$ hidden rank 붕괴) 대조 검증합니다.
+- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward에 L2 Normalization, **Class-wise Competitive Goodness (`CwComp`)** (클래스당 `4` 뉴런), **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})})$)를 결합한 모델.
+  - *설계 이유*: 역전파 weight-transport와 별도 synthetic negative pass를 제거해 입력당 단일 순전파만으로 Unipolar Analog MAC 타일에 직접 사상되도록 설계했으며, Skip 라우팅이 없을 때 발생하는 깊이별 Rank 감쇠를 측정하는 대조군 역할을 합니다.
+- **`S1_cropOn` (`FfModelS1`, `useCropSkip=True`)**: `S1`에 **Fixed-Mask Crop Skip**을 추가해 고정 채널 구간을 원본 입력(`rawCrop`)과 직전 은닉 상태(`prevCrop`)에 할당하고, 나머지 `computeDim = D - rawCrop - prevCrop` 채널만 신규 ReLU 연산에 배정합니다 (예: `2/2/12`, `4/4/8`).
+  - *설계 이유*: 추가 Analog MAC이나 잔차 가산기(residual adder) 하드웨어 없이 단순 배선/인덱스 라우팅만으로 $L=16\text{–}64$ 심층 Rank 붕괴를 막고 원본 특징 기하를 보존합니다.
+- **`S2_dopamine` (`FfModelS2`)**: `S1_cropOn`의 각 층 $\ell \in [1, L]$ 업데이트를 비음수(non-negative) 전역 보상-오차 Dopamine 게이트 $m_\ell(t) = \frac{\log(\ell+1)}{\log(L+1)} \cdot \text{clip}(1 - \bar{R}_t,\, 0.05,\, 1.0)$ ($\bar{R}_t$ = EMA 보상)로 변조하는 모델.
+  - *설계 이유*: `SymBa` 손실과의 이중 부호 반전(double-negative reverse learning)을 피하기 위해 비음수 게이트를 사용하며, 정확도가 높을 때 불필요한 가중치 쓰기를 억제해 Analog 커패시터 Refresh/NVM 마모를 줄이고 Depth-$\log$ 스케일로 초기 층 안정성과 깊은 층 적응 속도를 동시에 확보합니다.
+- **`S3_perturb` (`FfModelS3`)**: Backpropagation-free **Two-Point Antithetic Perturbation** ($\pm\xi$, $\sigma_\xi = 0.08$ 노드 섭동 기반 ES + Fixed-Mask Crop Skip).
+  - *설계 이유*: `CwComp` 클래스 레이블 결합을 제거해 동일한 순전파 전용 하드웨어에서 연속 회귀나 RL 보상 같은 임의의 스칼라 목적함수를 최적화하기 위함이며, Task-agnostic 범용성을 얻는 대신 순전파 $2\times$ 평가 및 높은 분산 트레이드오프를 가집니다.
+
+---
+
+## 원자적 모듈 맵 (`IN -> Logic -> OUT`)
+
+- **`core/benchmarkS0.py`**: `SyntheticClusterDataset` (3개 시드 `[42, 101, 202]`, $L \in \{2, 4\}$) $\rightarrow$ `BP`, `ModeA_copied`, `S1_cropOff`, `S1_cropOn`, `S2_dopamine`, `S3_perturb` 학습/평가 및 `effectiveRank` 산출 $\rightarrow$ `artifacts/s0Benchmark.json`.
+- **`core/depthProbe.py`**: CLI/대화형 설정 (`L`, `dataset`, `analog`, `crop`, `clip`, `bestEpoch`) $\rightarrow$ 심층 레이어 및 선택적 `4x4` Analog 추론 Sweep (`readmeUpdater.py`) $\rightarrow$ stdout JSON 출력 및 `README.md` `LATEST_PROBE` 테이블 갱신.
+- **`core/stressBench.py`**: 3-seed 4-arm `spiral` ($L=4$) + 연속 16D `sin` 회귀 ($L=2$) $\rightarrow$ 비선형 경계 및 Task-agnostic `S3` MSE 감소율 스트레스 검증 $\rightarrow$ `artifacts/b2StressBench.json`.
+- **`sim/analogMac.py` & `sim/benchmarkS1.py`**: 학습된 `S1`/`S2` 가중치, `adcSweep=(6, 8, 10, 12)`, $\sigma_{Vth}=0.10$ $\rightarrow$ 벡터화 `4x4` Unipolar MOSFET Crossbar Twin (`matmulTiledFast`) + 1-Hot 4-Pulse 셀별 PI Trim (`OneHotPerCellPiTrim`) + `SafeAdvisoryCalibrator` 검증 $\rightarrow$ `artifacts/s1SpecGate.json`.
+- **`sim/analogTrain.py`**: $\sigma_{Vth} \in \{0.10, 0.15\}$, `adcBits=10`, `usePiTrim=True` $\rightarrow$ ADC 양자화와 Capacitor Droop이 포함된 True Analog-in-the-Loop 순전파 학습으로 `BP_mismatched` vs `S1_cropOn` vs `S2_dopamine` 비교 $\rightarrow$ `artifacts/b3AnalogTrain.json`.
+- **`calib/safeCalibrator.py` & `calib/liveEval.py`**: 14-cycle `compound_shock` 스트림 + `{oracle, flaky_mock, openai, pi}` $\rightarrow$ 8-key Zero-PII Sanitizer $\rightarrow$ LLM/Oracle JSON 제안 $\rightarrow$ `DELTA_BOUNDS` Hard Clamp $\rightarrow$ 오프라인 Accept-Test/Rollback + Watchdog PID Fallback $\rightarrow$ `artifacts/c2LiveCalibReport.json` (또는 `--out`).
+- **`runtime/{chunkStreamer.py, transport.py, hostLoop.py}`**: Activation 청크 + 보정 명령 $\rightarrow$ Zero-Writeback RAM 링 버퍼 (`ChunkStreamer`) + CRC-8 프레이밍 USB-CDC/SPI Loopback (`LoopbackUnoQTransport`) + 프로세스 격리 Behavior Tree (`p99 < 20 ms`, `SAFE_FALLBACK`) $\rightarrow$ `tests/testS2*.py`로 검증.
+
+---
+
 ## Canonical Spec (단일 진실 원천)
 
 3개 계획 문서는 모두 아래 고정 상수를 기준으로 합니다:

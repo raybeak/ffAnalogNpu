@@ -115,6 +115,33 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 
 ---
 
+## Model Variants & Why They Are Designed This Way
+
+- **`BP` (`BpMlpBaseline`)**: Standard Backpropagation MLP (`D=16`, ReLU, Cross-Entropy).
+  - *Why*: Digital reference baseline; demonstrates why global backward weight-transport degrades on deep or mismatched analog crossbars (forward-backward weight mismatch, vanishing gradients, and hidden rank collapse across $L=16\text{–}64$).
+- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward using L2 normalization, **Class-wise Competitive Goodness (`CwComp`)** (`4` neurons/class), and **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})})$).
+  - *Why*: Removes backward weight-transport and synthetic negative passes (single forward pass per input) so inference and local updates map directly onto unipolar analog MAC tiles; serves as the ablation control exposing rank decay without skip routing.
+- **`S1_cropOn` (`FfModelS1`, `useCropSkip=True`)**: `S1` plus **Fixed-Mask Crop Skip**, reserving fixed channel slices for raw input (`rawCrop`) and previous hidden state (`prevCrop`) while allocating `computeDim = D - rawCrop - prevCrop` to new ReLU features (e.g., `2/2/12` or `4/4/8`).
+  - *Why*: Prevents deep rank collapse across $L=16\text{–}64$ layers and preserves raw input geometry using pure wire/index routing—requiring zero extra analog MACs or residual-adder hardware.
+- **`S2_dopamine` (`FfModelS2`)**: `S1_cropOn` modulated per layer $\ell \in [1, L]$ by a non-negative global reward-error dopamine gate $m_\ell(t) = \frac{\log(\ell+1)}{\log(L+1)} \cdot \text{clip}(1 - \bar{R}_t,\, 0.05,\, 1.0)$ ($\bar{R}_t$ = EMA reward).
+  - *Why*: Non-negative gating avoids double-negative reverse learning with `SymBa`, throttles redundant weight writes when accuracy is already high (reducing analog capacitor refresh and NVM wear), and depth-$\log$ scaling stabilizes shallow layers while letting deeper layers adapt faster.
+- **`S3_perturb` (`FfModelS3`)**: Backpropagation-free **Two-Point Antithetic Perturbation** (node-perturbation ES with $\pm\xi$, $\sigma_\xi = 0.08$, plus Fixed-Mask Crop Skip).
+  - *Why*: Drops `CwComp` class-label coupling so the same forward-only hardware can optimize arbitrary scalar objectives (continuous regression, RL rewards), trading $2\times$ forward evaluations and higher variance for task-agnostic learning.
+
+---
+
+## Atomic Module Map (`IN -> Logic -> OUT`)
+
+- **`core/benchmarkS0.py`**: `SyntheticClusterDataset` (3 seeds `[42, 101, 202]`, $L \in \{2, 4\}$) $\rightarrow$ trains/evaluates `BP`, `ModeA_copied`, `S1_cropOff`, `S1_cropOn`, `S2_dopamine`, `S3_perturb` + `effectiveRank` $\rightarrow$ `artifacts/s0Benchmark.json`.
+- **`core/depthProbe.py`**: CLI/interactive specs (`L`, `dataset`, `analog`, `crop`, `clip`, `bestEpoch`) $\rightarrow$ deep-layer + optional `4x4` analog inference sweep (`readmeUpdater.py`) $\rightarrow$ JSON stdout + `README.md` `LATEST_PROBE` table.
+- **`core/stressBench.py`**: 3-seed 4-arm `spiral` ($L=4$) + continuous 16D `sin` regression ($L=2$) $\rightarrow$ stress-tests nonlinear boundaries and task-agnostic `S3` MSE reduction $\rightarrow$ `artifacts/b2StressBench.json`.
+- **`sim/analogMac.py` & `sim/benchmarkS1.py`**: Trained `S1`/`S2` weights, `adcSweep=(6, 8, 10, 12)`, $\sigma_{Vth}=0.10$ $\rightarrow$ vectorized `4x4` unipolar MOSFET crossbar twin (`matmulTiledFast`) + 1-hot 4-pulse per-cell PI trim (`OneHotPerCellPiTrim`) + `SafeAdvisoryCalibrator` gate check $\rightarrow$ `artifacts/s1SpecGate.json`.
+- **`sim/analogTrain.py`**: $\sigma_{Vth} \in \{0.10, 0.15\}$, `adcBits=10`, `usePiTrim=True` $\rightarrow$ True Analog-in-the-Loop training with ADC quantization + capacitor droop comparing `BP_mismatched` vs `S1_cropOn` vs `S2_dopamine` $\rightarrow$ `artifacts/b3AnalogTrain.json`.
+- **`calib/safeCalibrator.py` & `calib/liveEval.py`**: 14-cycle `compound_shock` stream + `{oracle, flaky_mock, openai, pi}` $\rightarrow$ 8-key zero-PII sanitizer $\rightarrow$ LLM/oracle JSON proposal $\rightarrow$ `DELTA_BOUNDS` hard clamp $\rightarrow$ offline accept-test/rollback + watchdog PID fallback $\rightarrow$ `artifacts/c2LiveCalibReport.json` (or `--out`).
+- **`runtime/{chunkStreamer.py, transport.py, hostLoop.py}`**: Activation chunks + calibration commands $\rightarrow$ zero-writeback RAM ring buffer (`ChunkStreamer`) + CRC-8 framed USB-CDC/SPI loopback (`LoopbackUnoQTransport`) + process-isolated Behavior Tree (`p99 < 20 ms`, `SAFE_FALLBACK`) $\rightarrow$ verified by `tests/testS2*.py`.
+
+---
+
 ## Canonical Spec (Single Source of Truth)
 
 All 3 plan documents reference these locked PoC constants:

@@ -1,0 +1,25 @@
+# Python / PyTorch
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Logs & Artifacts
+*.log
+*.csv
+*.pt
+*.pth
+*.onnx
+.pytest_cache/
+!artifacts/
+!artifacts/*.csv
+!artifacts/*.json

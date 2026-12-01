@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from ffAnalogNpu.calib.safeCalibrator import OneHotPerCellPiTrim
+from ffAnalogNpu.core.bpBaseline import _clipNorm, _rmsNorm
 from ffAnalogNpu.core.layers import classGroupGoodness, depthLogScale, l2Normalize
 from ffAnalogNpu.core.models import BpMlpBaseline, FfModelS1, FfModelS2, makeInputProjector
 from ffAnalogNpu.sim.analogMac import AnalogMacConfig, UnipolarMosfetCrossbar4x4
@@ -96,22 +97,38 @@ def _trainAnalogFfBatch(
                 model.biases[l][r0:r1] += sign * step
 
 
+def _forwardAnalogBpCached(
+    bp: BpMlpBaseline,
+    xBatch: np.ndarray,
+    xbar: UnipolarMosfetCrossbar4x4,
+    droopDecay: float,
+) -> tuple[list[np.ndarray], np.ndarray, list[tuple[np.ndarray, np.ndarray, np.ndarray, bool]]]:
+    h = np.atleast_2d(np.asarray(xBatch, dtype=np.float64))
+    hs: list[np.ndarray] = []
+    caches: list[tuple[np.ndarray, np.ndarray, np.ndarray, bool]] = []
+    for W, b in zip(bp._W, bp._b):
+        hNorm, rms = _rmsNorm(h)
+        pre, _ = xbar.matmulMatrixFast(hNorm, W, droopDecay=droopDecay)
+        act = np.maximum(pre + b, 0.0)
+        hasSkip = h.shape[-1] == W.shape[0]
+        hOut = (h + bp.resScale * act) if hasSkip else act
+        caches.append((hNorm, rms, act, hasSkip))
+        hs.append(hOut)
+        h = hOut
+    logits = h @ bp._Wout.T + bp._bout
+    logits -= np.max(logits, axis=1, keepdims=True)
+    expL = np.exp(logits)
+    probs = expL / np.sum(expL, axis=1, keepdims=True)
+    return hs, probs, caches
+
+
 def _forwardAnalogBp(
     bp: BpMlpBaseline,
     xBatch: np.ndarray,
     xbar: UnipolarMosfetCrossbar4x4,
     droopDecay: float,
 ) -> tuple[list[np.ndarray], np.ndarray]:
-    h = np.atleast_2d(np.asarray(xBatch, dtype=np.float64))
-    hs: list[np.ndarray] = []
-    for W, b in zip(bp._W, bp._b):
-        pre, _ = xbar.matmulMatrixFast(h, W, droopDecay=droopDecay)
-        h = np.maximum(pre + b, 0.0)
-        hs.append(h)
-    logits = h @ bp._Wout.T + bp._bout
-    logits -= np.max(logits, axis=1, keepdims=True)
-    expL = np.exp(logits)
-    probs = expL / np.sum(expL, axis=1, keepdims=True)
+    hs, probs, _ = _forwardAnalogBpCached(bp, xBatch, xbar, droopDecay)
     return hs, probs
 
 
@@ -124,20 +141,28 @@ def _trainAnalogBpBatch(
     lr: float,
 ) -> None:
     """Forward uses mismatched analog crossbar; backward uses nominal W ONLY (never xbar.vTh)."""
-    hs, probs = _forwardAnalogBp(bp, xBatch, xbar, droopDecay)
+    hs, probs, caches = _forwardAnalogBpCached(bp, xBatch, xbar, droopDecay)
     bsz = xBatch.shape[0]
     dLogits = probs.copy()
     dLogits[np.arange(bsz), yBatch] -= 1.0
     dLogits /= float(bsz)
     dh = dLogits @ bp._Wout
-    bp._Wout -= lr * (dLogits.T @ hs[-1])
-    bp._bout -= lr * np.sum(dLogits, axis=0)
+    dWout = _clipNorm(dLogits.T @ hs[-1], bp.maxGradNorm)
+    dbout = _clipNorm(np.sum(dLogits, axis=0), bp.maxGradNorm)
+    bp._Wout -= lr * dWout
+    bp._bout -= lr * dbout
     for i in range(bp.numLayers - 1, -1, -1):
-        dPre = np.clip(dh * (hs[i] > 0.0), -1.0, 1.0)
-        dh = dPre @ bp._W[i]
-        hPrev = xBatch if i == 0 else hs[i - 1]
-        bp._W[i] -= lr * np.clip(dPre.T @ hPrev, -1.0, 1.0)
-        bp._b[i] -= lr * np.sum(dPre, axis=0)
+        hNorm, rms, act, hasSkip = caches[i]
+        dAct = (dh * bp.resScale) if hasSkip else dh
+        dPre = dAct * (act > 0.0)
+        dW = _clipNorm(dPre.T @ hNorm, bp.maxGradNorm)
+        db = _clipNorm(np.sum(dPre, axis=0), bp.maxGradNorm)
+        dHNorm = dPre @ bp._W[i]
+        projMean = np.mean(dHNorm * hNorm, axis=-1, keepdims=True)
+        dHIn = (dHNorm - hNorm * projMean) / rms
+        dh = (dh + dHIn) if hasSkip else dHIn
+        bp._W[i] -= lr * dW
+        bp._b[i] -= lr * db
 
 
 def runAnalogInLoopTrain(
@@ -150,6 +175,7 @@ def runAnalogInLoopTrain(
     epochs: int = 6,
     batchSize: int = 10,
     usePiTrim: bool = True,
+    droopDecay: float | None = None,
 ) -> dict[str, Any]:
     """Train BP_mismatched, S1_cropOn, and S2_dopamine directly through noisy analog forward passes."""
     t0 = time.perf_counter()
@@ -170,7 +196,11 @@ def runAnalogInLoopTrain(
             yTe = np.array([s.trueCatIdx for s in te], dtype=np.int64)
 
             cfg = AnalogMacConfig(sigmaVthFrac=sigmaVth, adcBits=adcBits, rLeak=2e7, cGate=100e-9)
-            droopDecay = float(np.exp(-0.05 / max(cfg.rLeak * cfg.cGate, 1e-12)))
+            effDroop = (
+                float(np.exp(-0.05 / max(cfg.rLeak * cfg.cGate, 1e-12)))
+                if droopDecay is None
+                else float(droopDecay)
+            )
 
             xbarBp = UnipolarMosfetCrossbar4x4(cfg, seed=seed)
             xbarS1 = UnipolarMosfetCrossbar4x4(cfg, seed=seed)
@@ -193,14 +223,14 @@ def runAnalogInLoopTrain(
                 for i in range(0, nTrain, batchSize):
                     xb = xTr[i : i + batchSize]
                     yb = yTr[i : i + batchSize]
-                    _trainAnalogBpBatch(bp, xb, yb, xbarBp, droopDecay, lr=0.14)
-                    _trainAnalogFfBatch(s1, xb, yb, xbarS1, droopDecay, lr=0.55, isS2=False)
-                    _trainAnalogFfBatch(s2, xb, yb, xbarS2, droopDecay, lr=1.60, isS2=True)
+                    _trainAnalogBpBatch(bp, xb, yb, xbarBp, effDroop, lr=0.14)
+                    _trainAnalogFfBatch(s1, xb, yb, xbarS1, effDroop, lr=0.55, isS2=False)
+                    _trainAnalogFfBatch(s2, xb, yb, xbarS2, effDroop, lr=1.60, isS2=True)
 
-            _, probsTe = _forwardAnalogBp(bp, xTe, xbarBp, droopDecay)
+            _, probsTe = _forwardAnalogBp(bp, xTe, xbarBp, effDroop)
             accBp = float(np.mean(np.argmax(probsTe, axis=-1) == yTe))
-            accS1 = _evalAnalogFf(s1, xTe, yTe, xbarS1, droopDecay)
-            accS2 = _evalAnalogFf(s2, xTe, yTe, xbarS2, droopDecay)
+            accS1 = _evalAnalogFf(s1, xTe, yTe, xbarS1, effDroop)
+            accS2 = _evalAnalogFf(s2, xTe, yTe, xbarS2, effDroop)
             accLists["BP_mismatched"].append(accBp)
             accLists["S1_cropOn"].append(accS1)
             accLists["S2_dopamine"].append(accS2)

@@ -109,6 +109,7 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 - **Stage S1 Analog Co-Sim**: `python -m ffAnalogNpu.sim.benchmarkS1` — writes `artifacts/s1SpecGate.json`.
 - **Nonlinear Spiral & Regression Stress Bench**: `python -m ffAnalogNpu.core.stressBench` — writes `artifacts/b2StressBench.json`.
 - **True Analog-in-the-Loop Training**: `python -m ffAnalogNpu.sim.analogTrain` — writes `artifacts/b3AnalogTrain.json`.
+- **Track 2 Analog Breaking-Point Sweep**: `python -m ffAnalogNpu.sim.analogSweep` — writes `artifacts/t2AnalogBreakingPoint.json`.
 - **Live-Ready Meta-Calibrator Eval**: `python -m ffAnalogNpu.calib.liveEval --backend {oracle,flaky_mock,openai,pi}` — writes `artifacts/c2LiveCalibReport.json` (or `--out <path>`).
 - **Verification Gate**: `pytest -q` — must pass before any commit or stage transition.
 - **Agent Contracts**: `src/ffAnalogNpu/types.py` (frozen constants & `ClassifierProtocol` / `MacBackendProtocol`), `doc/swOpord.md` (Stage S0–S2 OPORD), and `doc/swPhase2Opord.md` (Phase 2 OPORD).
@@ -117,9 +118,9 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 
 ## Model Variants & Why They Are Designed This Way
 
-- **`BP` (`BpMlpBaseline`)**: Standard Backpropagation MLP (`D=16`, ReLU, Cross-Entropy).
-  - *Why*: Digital reference baseline; demonstrates why global backward weight-transport degrades on deep or mismatched analog crossbars (forward-backward weight mismatch, vanishing gradients, and hidden rank collapse across $L=16\text{–}64$).
-- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward using L2 normalization, **Class-wise Competitive Goodness (`CwComp`)** (`4` neurons/class), and **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})}) $).
+- **`BP` (`BpMlpBaseline`)**: **Pre-RMSNorm Residual MLP + L2 gradient-norm clipping** (`D=16`, ReLU, Cross-Entropy, `resScale = 1 / sqrt(L)`, `maxGradNorm = 1.0`).
+  - *Why*: Upgraded from a plain sequential MLP to eliminate deep gradient explosion/vanishing and act as a fair modern digital control against Forward-Forward variants across $L=16\text{–}64$ and noisy/mismatched analog crossbars.
+- **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward using L2 normalization, **Class-wise Competitive Goodness (`CwComp`)** (`4` neurons/class), and **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})})$).
   - *Why*: Removes backward weight-transport and synthetic negative passes (single forward pass per input) so inference and local updates map directly onto unipolar analog MAC tiles; serves as the ablation control exposing rank decay without skip routing.
 - **`S1_cropOn` (`FfModelS1`, `useCropSkip=True`)**: `S1` plus **Fixed-Mask Crop Skip**, reserving fixed channel slices for raw input (`rawCrop`) and previous hidden state (`prevCrop`) while allocating `computeDim = D - rawCrop - prevCrop` to new ReLU features (e.g., `2/2/12` or `4/4/8`).
   - *Why*: Prevents deep rank collapse across $L=16\text{–}64$ layers and preserves raw input geometry using pure wire/index routing—requiring zero extra analog MACs or residual-adder hardware.
@@ -136,7 +137,7 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 - **`core/depthProbe.py`**: CLI/interactive specs (`L`, `dataset`, `analog`, `crop`, `clip`, `bestEpoch`) $\rightarrow$ deep-layer + optional `4x4` analog inference sweep (`readmeUpdater.py`) $\rightarrow$ JSON stdout + `README.md` `LATEST_PROBE` table.
 - **`core/stressBench.py`**: 3-seed 4-arm `spiral` ($L=4$) + continuous 16D `sin` regression ($L=2$) $\rightarrow$ stress-tests nonlinear boundaries and task-agnostic `S3` MSE reduction $\rightarrow$ `artifacts/b2StressBench.json`.
 - **`sim/analogMac.py` & `sim/benchmarkS1.py`**: Trained `S1`/`S2` weights, `adcSweep=(6, 8, 10, 12)`, $\sigma_{Vth}=0.10$ $\rightarrow$ vectorized `4x4` unipolar MOSFET crossbar twin (`matmulTiledFast`) + 1-hot 4-pulse per-cell PI trim (`OneHotPerCellPiTrim`) + `SafeAdvisoryCalibrator` gate check $\rightarrow$ `artifacts/s1SpecGate.json`.
-- **`sim/analogTrain.py`**: $\sigma_{Vth} \in \{0.10, 0.15\}$, `adcBits=10`, `usePiTrim=True` $\rightarrow$ True Analog-in-the-Loop training with ADC quantization + capacitor droop comparing `BP_mismatched` vs `S1_cropOn` vs `S2_dopamine` $\rightarrow$ `artifacts/b3AnalogTrain.json`.
+- **`sim/analogTrain.py` & `sim/analogSweep.py`**: $\sigma_{Vth} \in \{0.10, 0.20, 0.30\}$, `adcBits` $\in \{6, 8, 10\}$, `droopDecay` $\in \{1.0, 0.995, 0.980, 0.950\}$, $L \in \{4, 8, 16\}$ $\rightarrow$ True Analog-in-the-Loop training + breaking-point sweep comparing upgraded `BP_mismatched` vs `S1_cropOn` vs `S2_dopamine` $\rightarrow$ `artifacts/b3AnalogTrain.json` & `artifacts/t2AnalogBreakingPoint.json`.
 - **`calib/safeCalibrator.py` & `calib/liveEval.py`**: 14-cycle `compound_shock` stream + `{oracle, flaky_mock, openai, pi}` $\rightarrow$ 8-key zero-PII sanitizer $\rightarrow$ LLM/oracle JSON proposal $\rightarrow$ `DELTA_BOUNDS` hard clamp $\rightarrow$ offline accept-test/rollback + watchdog PID fallback $\rightarrow$ `artifacts/c2LiveCalibReport.json` (or `--out`).
 - **`runtime/{chunkStreamer.py, transport.py, hostLoop.py}`**: Activation chunks + calibration commands $\rightarrow$ zero-writeback RAM ring buffer (`ChunkStreamer`) + CRC-8 framed USB-CDC/SPI loopback (`LoopbackUnoQTransport`) + process-isolated Behavior Tree (`p99 < 20 ms`, `SAFE_FALLBACK`) $\rightarrow$ verified by `tests/testS2*.py`.
 
@@ -210,6 +211,23 @@ flowchart TD
     UNO -->|Tile MAC Sum -> Host ReLU/Norm| BT
     BT --> LOG
 ```
+
+---
+
+## Track 2 Findings: Analog Breaking-Point Sweep & Next Checks
+
+- **Conditions Tested (`seeds=[42, 101, 202]`, `artifacts/t2AnalogBreakingPoint.json`)**:
+  - `piTrimAblation`: `usePiTrim` `False` vs `True` across $\sigma_{Vth} \in \{0.10, 0.20, 0.30\}$ (`L=4`, `adcBits=10`).
+  - `adcDroopCliff`: `adcBits` $\in \{6, 8, 10\}$ $\times$ `droopDecay` $\in \{1.0, 0.995, 0.980, 0.950\}$ ($\sigma_{Vth}=0.15$, `L=4`, `usePiTrim=True`).
+  - `deepAnalogScaling`: `L` $\in \{4, 8, 16\}$ ($\sigma_{Vth}=0.15$, `adcBits=10`, `usePiTrim=True`) with upgraded Pre-RMSNorm Residual `BP_mismatched` vs `S1_cropOn` vs `S2_dopamine`.
+- **Key Findings**:
+  - **Gradient Stability Fixed (`BP`)**: Pre-RMSNorm Residual `BP` eliminated $L=16$ analog collapse (`depthProbe` `BP` `0.7583 -> 0.9417`, `minRank 2.246 -> 5.800`; `L=16` analog-in-the-loop `BP_mismatched = 0.9400` vs `S1_cropOn = 0.9733`).
+  - **Zero Accuracy Cliff (`< 0.90`) Found in This Grid**: `s1BelowCliff = []` and `bpBelowCliff = []` across all 12 ADC/droop cells; even at `adc6_droop0.950`, `S1_cropOn = 0.9833` and `BP_mismatched = 0.9433`.
+  - **Why Analog Tolerance Looks So High**: (1) Single-tile time-multiplexed on-chip training absorbs static $\sigma_{Vth} \le 0.30$ mismatch into weights even with `piTrim_off` (`0.9700`); (2) Option B $(x^+ - x^-)$ subtraction cancels common DC gate droop while ReLU + `l2Normalize` / `_rmsNorm` absorbs uniform gain scaling; (3) `S2_dopamine` shows higher cross-seed variance at $L=16$ (`0.9133 ± 0.0602`) due to strong shallow-layer depth-log damping.
+- **What to Check Further**:
+  - **Non-Uniform Cell Leakage & Saturation**: Inject independent per-cell `rLeak` droop (rather than uniform `droopDecay`), elevated `thermalNoiseStd`, `3–4 bit` ultra-low ADC, and TIA saturation (`0.2..2.048 V`) to locate the true hardware cliff.
+  - **Static Digital-to-Analog Transfer**: Evaluate digital-trained weights deployed onto heterogeneous uncalibrated tiles without on-chip retraining to isolate `OneHotPerCellPiTrim` gain.
+  - **Next Software Tracks**: **Track 1** (`liveEval` scenario separation: `structural_label_swap` and post-shock recovery to test `LLM > PID`); **Track 3** (width `D=32/64` & `S3` multi-pair perturbation for `spiral`/regression); **Track 4** (Stage `S2` runtime fault-injection & 10,000-tick soak before `Stage H0`–`H2` bring-up).
 
 <!-- LATEST_PROBE_START -->
 ---

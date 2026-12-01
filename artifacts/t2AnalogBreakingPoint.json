@@ -1,0 +1,369 @@
+{
+  "seeds": [
+    42,
+    101,
+    202
+  ],
+  "cliffThreshold": 0.9,
+  "piTrimAblation": {
+    "piTrim_off": {
+      "0.10": {
+        "BP_mismatched": {
+          "meanAcc": 0.9367,
+          "stdAcc": 0.0047
+        },
+        "S1_cropOn": {
+          "meanAcc": 0.9767,
+          "stdAcc": 0.0125
+        },
+        "S2_dopamine": {
+          "meanAcc": 0.9333,
+          "stdAcc": 0.0386
+        }
+      },
+      "0.20": {
+        "BP_mismatched": {
+          "meanAcc": 0.9467,
+          "stdAcc": 0.0047
+        },
+        "S1_cropOn": {
+          "meanAcc": 0.9767,
+          "stdAcc": 0.0125
+        },
+        "S2_dopamine": {
+          "meanAcc": 0.9333,
+          "stdAcc": 0.033
+        }
+      },
+      "0.30": {
+        "BP_mismatched": {
+          "meanAcc": 0.9433,
+          "stdAcc": 0.0094
+        },
+        "S1_cropOn": {
+          "meanAcc": 0.97,
+          "stdAcc": 0.0163
+        },
+        "S2_dopamine": {
+          "meanAcc": 0.9467,
+          "stdAcc": 0.0287
+        }
+      }
+    },
+    "piTrim_on": {
+      "0.10": {
+        "BP_mismatched": {
+          "meanAcc": 0.9333,
+          "stdAcc": 0.0125
+        },
+        "S1_cropOn": {
+          "meanAcc": 0.9767,
+          "stdAcc": 0.0125
+        },
+        "S2_dopamine": {
+          "meanAcc": 0.93,
+          "stdAcc": 0.0455
+        },
+        "meanPiTrimErrV": {
+          "val": 0.0375
+        }
+      },
+      "0.20": {
+        "BP_mismatched": {
+          "meanAcc": 0.9333,
+          "stdAcc": 0.017
+        },
+        "S1_cropOn": {
+          "meanAcc": 0.9767,
+          "stdAcc": 0.0125
+        },
+        "S2_dopamine": {
+          "meanAcc": 0.9267,
+          "stdAcc": 0.0499
+        },
+        "meanPiTrimErrV": {
+          "val": 0.0761
+        }
+      },
+      "0.30": {
+        "BP_mismatched": {
+          "meanAcc": 0.9467,
+          "stdAcc": 0.0094
+        },
+        "S1_cropOn": {
+          "meanAcc": 0.9767,
+          "stdAcc": 0.0125
+        },
+        "S2_dopamine": {
+          "meanAcc": 0.9267,
+          "stdAcc": 0.0499
+        },
+        "meanPiTrimErrV": {
+          "val": 0.1184
+        }
+      }
+    }
+  },
+  "adcDroopCliff": {
+    "adc6_droop1.000": {
+      "BP_mismatched": {
+        "meanAcc": 0.95,
+        "stdAcc": 0.0
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.0189
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9367,
+        "stdAcc": 0.0499
+      },
+      "meanPiTrimErrV": {
+        "val": 0.1175
+      }
+    },
+    "adc6_droop0.995": {
+      "BP_mismatched": {
+        "meanAcc": 0.95,
+        "stdAcc": 0.0082
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9767,
+        "stdAcc": 0.017
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9333,
+        "stdAcc": 0.0492
+      },
+      "meanPiTrimErrV": {
+        "val": 0.1175
+      }
+    },
+    "adc6_droop0.980": {
+      "BP_mismatched": {
+        "meanAcc": 0.9567,
+        "stdAcc": 0.0094
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9667,
+        "stdAcc": 0.0205
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9333,
+        "stdAcc": 0.0368
+      },
+      "meanPiTrimErrV": {
+        "val": 0.1175
+      }
+    },
+    "adc6_droop0.950": {
+      "BP_mismatched": {
+        "meanAcc": 0.9433,
+        "stdAcc": 0.0125
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9833,
+        "stdAcc": 0.0125
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9433,
+        "stdAcc": 0.0287
+      },
+      "meanPiTrimErrV": {
+        "val": 0.1175
+      }
+    },
+    "adc8_droop1.000": {
+      "BP_mismatched": {
+        "meanAcc": 0.9433,
+        "stdAcc": 0.0047
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.017
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9267,
+        "stdAcc": 0.0499
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0584
+      }
+    },
+    "adc8_droop0.995": {
+      "BP_mismatched": {
+        "meanAcc": 0.9467,
+        "stdAcc": 0.0047
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.97,
+        "stdAcc": 0.0216
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9233,
+        "stdAcc": 0.0544
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0584
+      }
+    },
+    "adc8_droop0.980": {
+      "BP_mismatched": {
+        "meanAcc": 0.94,
+        "stdAcc": 0.0082
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9767,
+        "stdAcc": 0.0125
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9333,
+        "stdAcc": 0.0464
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0584
+      }
+    },
+    "adc8_droop0.950": {
+      "BP_mismatched": {
+        "meanAcc": 0.9533,
+        "stdAcc": 0.0125
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.0125
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9267,
+        "stdAcc": 0.0478
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0584
+      }
+    },
+    "adc10_droop1.000": {
+      "BP_mismatched": {
+        "meanAcc": 0.9367,
+        "stdAcc": 0.0047
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.017
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.93,
+        "stdAcc": 0.0455
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0561
+      }
+    },
+    "adc10_droop0.995": {
+      "BP_mismatched": {
+        "meanAcc": 0.9367,
+        "stdAcc": 0.0047
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.017
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9233,
+        "stdAcc": 0.0544
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0561
+      }
+    },
+    "adc10_droop0.980": {
+      "BP_mismatched": {
+        "meanAcc": 0.9433,
+        "stdAcc": 0.0047
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.017
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.93,
+        "stdAcc": 0.0455
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0561
+      }
+    },
+    "adc10_droop0.950": {
+      "BP_mismatched": {
+        "meanAcc": 0.9533,
+        "stdAcc": 0.0125
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9767,
+        "stdAcc": 0.0125
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9267,
+        "stdAcc": 0.0499
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0561
+      }
+    }
+  },
+  "s1BelowCliff": [],
+  "bpBelowCliff": [],
+  "deepAnalogScaling": {
+    "L4": {
+      "BP_mismatched": {
+        "meanAcc": 0.9333,
+        "stdAcc": 0.017
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9767,
+        "stdAcc": 0.0125
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.93,
+        "stdAcc": 0.0455
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0561
+      }
+    },
+    "L8": {
+      "BP_mismatched": {
+        "meanAcc": 0.94,
+        "stdAcc": 0.0216
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.0125
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9167,
+        "stdAcc": 0.0634
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0559
+      }
+    },
+    "L16": {
+      "BP_mismatched": {
+        "meanAcc": 0.94,
+        "stdAcc": 0.0294
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.9733,
+        "stdAcc": 0.0125
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.9133,
+        "stdAcc": 0.0602
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0556
+      }
+    }
+  },
+  "elapsedSec": 53.03
+}

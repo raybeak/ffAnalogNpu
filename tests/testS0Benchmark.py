@@ -30,11 +30,12 @@ def test_stage_s0_benchmark_gate_and_artifact(tmp_path: pathlib.Path) -> None:
     assert s1CropAcc >= 0.90 * bpAcc
     assert s2Acc >= 0.90 * bpAcc
 
-    # Relative Effective Rank preservation: S1_cropOn & S2 beat BP and cropOff (no collapse)
+    # Effective Rank preservation: ResNorm BP, S1_cropOn, and S2 all avoid collapse, and Crop Skip beats cropOff
     bpRank = l2["BP"]["minHiddenRank"]
-    assert l2["S1_cropOn"]["minHiddenRank"] >= bpRank
+    assert bpRank >= 5.0
+    assert l2["S1_cropOn"]["minHiddenRank"] >= 5.0
     assert l2["S1_cropOn"]["minHiddenRank"] >= l2["S1_cropOff"]["minHiddenRank"]
-    assert l2["S2_dopamine"]["minHiddenRank"] >= bpRank
+    assert l2["S2_dopamine"]["minHiddenRank"] >= l2["S1_cropOn"]["minHiddenRank"]
 
     # Verify S3 and ModeA entries exist and are finite
     assert l2["S3_perturb"]["meanAcc"] > 0.35

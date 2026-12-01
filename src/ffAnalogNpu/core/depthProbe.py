@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 
+from ffAnalogNpu.core.bpBaseline import _rmsNorm
 from ffAnalogNpu.core.layers import classGroupGoodness, effectiveRank, l2Normalize
 from ffAnalogNpu.core.models import (
     BpMlpBaseline,
@@ -80,8 +81,11 @@ def _predictAnalogModel(model: Any, x: np.ndarray, xbar: UnipolarMosfetCrossbar4
     if isBp:
         h = np.asarray(x, dtype=np.float64)
         for W, b in zip(model._W, model._b):
-            pre, _ = xbar.matmulTiled(h, W)
-            h = np.maximum(pre + b, 0.0)
+            hNorm, _ = _rmsNorm(h)
+            pre, _ = xbar.matmulTiled(hNorm, W)
+            act = np.maximum(pre + b, 0.0)
+            hasSkip = h.shape[-1] == W.shape[0]
+            h = (h + model.resScale * act) if hasSkip else act
         logits = model._Wout @ h + model._bout
         return int(np.argmax(logits))
     xRaw = np.asarray(x, dtype=np.float64)
@@ -98,28 +102,7 @@ def _predictAnalogModel(model: Any, x: np.ndarray, xbar: UnipolarMosfetCrossbar4
 
 
 def _bpTrainStep(model: BpMlpBaseline, x: np.ndarray, y: int, lr: float, clip: bool) -> None:
-    hs, probs = model._forward(x)
-    dLogits = probs.copy()
-    dLogits[y] -= 1.0
-    dh = model._Wout.T @ dLogits
-    dWout = np.outer(dLogits, hs[-1])
-    dbout = dLogits
-    if clip:
-        dWout = np.clip(dWout, -1.0, 1.0)
-        dbout = np.clip(dbout, -1.0, 1.0)
-    model._Wout -= lr * dWout
-    model._bout -= lr * dbout
-    for i in range(model.numLayers - 1, -1, -1):
-        dPre = dh * (hs[i] > 0.0)
-        if clip:
-            dPre = np.clip(dPre, -1.0, 1.0)
-        dh = model._W[i].T @ dPre
-        hPrev = x if i == 0 else hs[i - 1]
-        dW = np.outer(dPre, hPrev)
-        if clip:
-            dW = np.clip(dW, -1.0, 1.0)
-        model._W[i] -= lr * dW
-        model._b[i] -= lr * dPre
+    model.trainStep(x, y, lr=lr, clipGrad=clip)
 
 
 def _probeSingle(

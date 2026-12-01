@@ -109,6 +109,7 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 - **Stage S1 Analog Co-Sim**: `python -m ffAnalogNpu.sim.benchmarkS1` — `artifacts/s1SpecGate.json` 생성.
 - **비선형 Spiral & 회귀 스트레스 벤치마크**: `python -m ffAnalogNpu.core.stressBench` — `artifacts/b2StressBench.json` 생성.
 - **True Analog-in-the-Loop 학습**: `python -m ffAnalogNpu.sim.analogTrain` — `artifacts/b3AnalogTrain.json` 생성.
+- **Track 2 아날로그 경계점 Sweep**: `python -m ffAnalogNpu.sim.analogSweep` — `artifacts/t2AnalogBreakingPoint.json` 생성.
 - **실시간 Meta-Calibrator 평가**: `python -m ffAnalogNpu.calib.liveEval --backend {oracle,flaky_mock,openai,pi}` — `artifacts/c2LiveCalibReport.json` (또는 `--out <path>`) 생성.
 - **검증 게이트**: `pytest -q` — 커밋 또는 단계 전환 전 반드시 통과해야 합니다.
 - **에이전트 계약**: [src/ffAnalogNpu/types.py](src/ffAnalogNpu/types.py) (고정 상수 및 `ClassifierProtocol` / `MacBackendProtocol`), [doc/swOpord.md](doc/swOpord.md) (Stage S0–S2 OPORD), [doc/swPhase2Opord.md](doc/swPhase2Opord.md) (Phase 2 OPORD).
@@ -117,8 +118,8 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 
 ## 모델 변형 및 설계 이유 (`BP`; `S1`; `S2`; `S3`)
 
-- **`BP` (`BpMlpBaseline`)**: 표준 Backpropagation MLP (`D=16`, ReLU, Cross-Entropy).
-  - *설계 이유*: Digital 기준선으로, 깊고 소자 편차가 있는 Analog Crossbar 환경에서 전역 역전파 weight-transport가 왜 열화되는지(순전파/역전파 가중치 불일치, 기울기 소실, $L=16\text{–}64$ hidden rank 붕괴) 대조 검증합니다.
+- **`BP` (`BpMlpBaseline`)**: **Pre-RMSNorm Residual MLP + L2 gradient-norm clipping** (`D=16`, ReLU, Cross-Entropy, `resScale = 1 / sqrt(L)`, `maxGradNorm = 1.0`).
+  - *설계 이유*: 단순 순차 MLP의 심층 기울기 폭발·소실(gradient kaboom)을 제거해, $L=16\text{–}64$ 및 소자 편차가 있는 Analog Crossbar 환경에서도 공정한 현대적 Digital/BP 대조군 역할을 하도록 개선했습니다.
 - **`S1_cropOff` (`FfModelS1`, `useCropSkip=False`)**: Backpropagation-free Forward-Forward에 L2 Normalization, **Class-wise Competitive Goodness (`CwComp`)** (클래스당 `4` 뉴런), **Symmetric Balanced Loss (`SymBa`)** ($\log(1 + e^{-\alpha(g_{\text{pos}} - g_{\text{neg}})}) $)를 결합한 모델.
   - *설계 이유*: 역전파 weight-transport와 별도 synthetic negative pass를 제거해 입력당 단일 순전파만으로 Unipolar Analog MAC 타일에 직접 사상되도록 설계했으며, Skip 라우팅이 없을 때 발생하는 깊이별 Rank 감쇠를 측정하는 대조군 역할을 합니다.
 - **`S1_cropOn` (`FfModelS1`, `useCropSkip=True`)**: `S1`에 **Fixed-Mask Crop Skip**을 추가해 고정 채널 구간을 원본 입력(`rawCrop`)과 직전 은닉 상태(`prevCrop`)에 할당하고, 나머지 `computeDim = D - rawCrop - prevCrop` 채널만 신규 ReLU 연산에 배정합니다 (예: `2/2/12`, `4/4/8`).
@@ -136,7 +137,7 @@ python -m ffAnalogNpu.calib.liveEval --backend pi --model "<provider/model>" --t
 - **`core/depthProbe.py`**: CLI/대화형 설정 (`L`, `dataset`, `analog`, `crop`, `clip`, `bestEpoch`) $\rightarrow$ 심층 레이어 및 선택적 `4x4` Analog 추론 Sweep (`readmeUpdater.py`) $\rightarrow$ stdout JSON 출력 및 `README.md` `LATEST_PROBE` 테이블 갱신.
 - **`core/stressBench.py`**: 3-seed 4-arm `spiral` ($L=4$) + 연속 16D `sin` 회귀 ($L=2$) $\rightarrow$ 비선형 경계 및 Task-agnostic `S3` MSE 감소율 스트레스 검증 $\rightarrow$ `artifacts/b2StressBench.json`.
 - **`sim/analogMac.py` & `sim/benchmarkS1.py`**: 학습된 `S1`/`S2` 가중치, `adcSweep=(6, 8, 10, 12)`, $\sigma_{Vth}=0.10$ $\rightarrow$ 벡터화 `4x4` Unipolar MOSFET Crossbar Twin (`matmulTiledFast`) + 1-Hot 4-Pulse 셀별 PI Trim (`OneHotPerCellPiTrim`) + `SafeAdvisoryCalibrator` 검증 $\rightarrow$ `artifacts/s1SpecGate.json`.
-- **`sim/analogTrain.py`**: $\sigma_{Vth} \in \{0.10, 0.15\}$, `adcBits=10`, `usePiTrim=True` $\rightarrow$ ADC 양자화와 Capacitor Droop이 포함된 True Analog-in-the-Loop 순전파 학습으로 `BP_mismatched` vs `S1_cropOn` vs `S2_dopamine` 비교 $\rightarrow$ `artifacts/b3AnalogTrain.json`.
+- **`sim/analogTrain.py` & `sim/analogSweep.py`**: $\sigma_{Vth} \in \{0.10, 0.20, 0.30\}$, `adcBits` $\in \{6, 8, 10\}$, `droopDecay` $\in \{1.0, 0.995, 0.980, 0.950\}$, $L \in \{4, 8, 16\}$ $\rightarrow$ True Analog-in-the-Loop 학습(ADC 양자화/Droop 포함) 및 경계점 Sweep (`BP_mismatched` vs `S1_cropOn` vs `S2_dopamine`) $\rightarrow$ `artifacts/b3AnalogTrain.json` & `artifacts/t2AnalogBreakingPoint.json`.
 - **`calib/safeCalibrator.py` & `calib/liveEval.py`**: 14-cycle `compound_shock` 스트림 + `{oracle, flaky_mock, openai, pi}` $\rightarrow$ 8-key Zero-PII Sanitizer $\rightarrow$ LLM/Oracle JSON 제안 $\rightarrow$ `DELTA_BOUNDS` Hard Clamp $\rightarrow$ 오프라인 Accept-Test/Rollback + Watchdog PID Fallback $\rightarrow$ `artifacts/c2LiveCalibReport.json` (또는 `--out`).
 - **`runtime/{chunkStreamer.py, transport.py, hostLoop.py}`**: Activation 청크 + 보정 명령 $\rightarrow$ Zero-Writeback RAM 링 버퍼 (`ChunkStreamer`) + CRC-8 프레이밍 USB-CDC/SPI Loopback (`LoopbackUnoQTransport`) + 프로세스 격리 Behavior Tree (`p99 < 20 ms`, `SAFE_FALLBACK`) $\rightarrow$ `tests/testS2*.py`로 검증.
 
@@ -212,3 +213,20 @@ flowchart TD
     UNO -->|Tile MAC Sum -> Host ReLU/Norm| BT
     BT --> LOG
 ```
+
+---
+
+## Track 2 아날로그 경계 조건 분석 및 후속 검증 항목
+
+- **검증 조건 (`seeds=[42, 101, 202]`, `artifacts/t2AnalogBreakingPoint.json`)**:
+  - `piTrimAblation`: `L=4`, `adcBits=10`에서 `usePiTrim` `False` vs `True` 및 $\sigma_{Vth} \in \{0.10, 0.20, 0.30\}$ 비교.
+  - `adcDroopCliff`: $\sigma_{Vth}=0.15$, `L=4`, `usePiTrim=True`에서 `adcBits` $\in \{6, 8, 10\}$ $\times$ `droopDecay` $\in \{1.0, 0.995, 0.980, 0.950\}$ 격자 탐색.
+  - `deepAnalogScaling`: $\sigma_{Vth}=0.15$, `adcBits=10`, `usePiTrim=True`에서 $L \in \{4, 8, 16\}$ 깊이 확장 (`BP_mismatched` vs `S1_cropOn` vs `S2_dopamine`).
+- **관찰된 물리적 메커니즘**:
+  - **Pre-RMSNorm Residual `BP` 안정화**: `BP`의 심층 기울기 소실·폭발이 해소되면서 $L=16$ 아날로그 환경에서도 붕괴 없이 수렴.
+  - **On-Chip 재학습의 정적 편차 자가 보상**: 시분할 단일 `4x4` 타일에서 Analog-in-the-Loop 학습 시 `usePiTrim=False` 및 높은 $\sigma_{Vth}$ 조건에서도 가중치가 고정 편차를 학습으로 흡수.
+  - **Option B 차분 + Normalization의 Uniform Droop 상쇄**: $(x^+ - x^-)$ 차분이 공통 DC 게이트 droop 오프셋을 상쇄하고 `l2Normalize`/`_rmsNorm`이 균일 게인 축소를 흡수해 균일 droop만으로는 급격한 붕괴가 발생하지 않음; 반면 `S2_dopamine`은 깊은 층에서 depth-$\log$ 초기 층 감쇠로 시드 간 편차가 증가.
+- **후속 검증 필요 항목**:
+  - **비균일 셀 Leakage 및 포화**: 셀별 독립적인 `rLeak` 편차, `thermalNoiseStd` 증가, `3–4 bit` 극저해상도 ADC, TIA 포화 클리핑(`0.2..2.048 V`)에서의 실제 붕괴 한계선 도출.
+  - **Static Digital-to-Analog 배포**: On-chip 재학습 없이 디지털 학습 가중치를 미보정 아날로그 타일에 그대로 이식할 때 `OneHotPerCellPiTrim`의 순수 방어 효과 분리 측정.
+  - **후속 소프트웨어 Track**: **Track 1** (`liveEval`의 `structural_label_swap` / 회복 구간 분리로 `LLM > PID` 검증); **Track 3** (`D=32/64` 폭 확장 및 `S3` 다중 섭동 페어); **Track 4** (`Stage S2` 런타임 fault-injection 및 10,000-tick soak 테스트).

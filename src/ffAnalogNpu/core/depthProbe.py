@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import time
 from typing import Any
 
@@ -17,6 +18,7 @@ from ffAnalogNpu.core.models import (
     FfModelS3,
     makeInputProjector,
 )
+from ffAnalogNpu.core.readmeUpdater import updateReadmeWithResult
 from ffAnalogNpu.sim.analogMac import AnalogMacConfig, UnipolarMosfetCrossbar4x4
 from llmCalibratorSim.driftEnv import SyntheticClusterDataset
 
@@ -234,6 +236,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--raw-crop", type=int, default=2)
     parser.add_argument("--prev-crop", type=int, default=2)
     parser.add_argument("--epochs", type=int, default=6)
+    parser.add_argument("--update-readme", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--readme-path", type=Path, default=None)
     args = parser.parse_args(argv)
 
     numLayers = args.layers if args.layers is not None else int(input("L (int, e.g. 128) [16]: ").strip() or "16")
@@ -254,6 +258,8 @@ def main(argv: list[str] | None = None) -> None:
         prevCrop=args.prev_crop,
         epochs=args.epochs,
     )
+    if args.update_readme:
+        updateReadmeWithResult(out, readmePath=args.readme_path)
     print(json.dumps(out, indent=2))
 
 

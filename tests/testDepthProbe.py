@@ -64,7 +64,7 @@ def test_depth_probe_analog_twin_axis() -> None:
 
 def test_depth_probe_interactive_stdin_and_cli() -> None:
     proc = subprocess.run(
-        [sys.executable, "-m", "ffAnalogNpu.core.depthProbe", "--epochs", "2"],
+        [sys.executable, "-m", "ffAnalogNpu.core.depthProbe", "--epochs", "2", "--no-update-readme"],
         input="4\ntrue\nfalse\ncluster\nfalse\n",
         text=True,
         capture_output=True,

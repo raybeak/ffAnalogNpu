@@ -1,5 +1,7 @@
 # ffAnalogNpu
 
+**Language**: English | [한국어 (README.ko.md)](README.ko.md)
+
 Unified, KISS, atomic-swappable PoC combining a **Forward-Forward (FF) Decision Core** with a **4x4 MOSFET Analog MAC Accelerator** and **Two-Timescale Calibration (Local Per-Cell PI Trim + Clamped Advisory LLM)** for edge robotics.
 
 ---

@@ -1,5 +1,7 @@
 # ffAnalogNpu
 
+**Language**: [English (README.md)](README.md) | 한국어
+
 Edge Robotics를 위한 **Backpropagation-free Forward-Forward (FF) Decision Core**, **4x4 MOSFET Analog MAC Accelerator**, **Two-Timescale Calibration (로컬 셀별 PI Trim + Clamped Advisory LLM)**을 결합한 통합 PoC 저장소입니다.
 
 ---

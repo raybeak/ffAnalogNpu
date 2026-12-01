@@ -11,7 +11,17 @@ from ffAnalogNpu.types import StepResult
 class FfModelS1:
     """Layer 1 is full width; deeper layers fuse seeded raw/prev crops with a narrower stream."""
 
-    def __init__(self, width=16, numLayers=2, numClasses=4, alpha=2.0, useCropSkip=True, seed=42):
+    def __init__(
+        self,
+        width=16,
+        numLayers=2,
+        numClasses=4,
+        alpha=2.0,
+        useCropSkip=True,
+        seed=42,
+        rawCropDim=2,
+        prevCropDim=2,
+    ):
         self.width = width
         self.numLayers = numLayers
         self.numClasses = numClasses
@@ -21,7 +31,11 @@ class FfModelS1:
         self.biases: list[np.ndarray] = []
         self.skips: list[FixedCropSkip | None] = []
         for layerNum in range(1, numLayers + 1):
-            skip = None if layerNum == 1 else FixedCropSkip(width, 2, 2, seed + layerNum, enabled=useCropSkip)
+            skip = (
+                None
+                if layerNum == 1
+                else FixedCropSkip(width, rawCropDim, prevCropDim, seed + layerNum, enabled=useCropSkip)
+            )
             computeDim = width if skip is None else skip.computeDim
             self.weights.append(rng.normal(0.0, 1.0 / np.sqrt(width), (computeDim, width)))
             self.biases.append(np.zeros(computeDim))

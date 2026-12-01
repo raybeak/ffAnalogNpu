@@ -27,9 +27,22 @@ pytest -q
 
 # Run Stage S0 3-seed benchmark (BP vs ModeA vs S1 vs S2 vs S3)
 python -m ffAnalogNpu.core.benchmarkS0
+
+# Run interactive or CLI depth probe (L, best-epoch, clip)
+python -m ffAnalogNpu.core.depthProbe -L 128 --best-epoch --clip
 ```
 
 *(Optional live LLM calibration: copy `.env.example` to `.env` or export `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`. Default benchmarks and tests run 100% offline with zero keys.)*
+
+---
+
+## Entry Points (Human & AI Agent Reference)
+
+- **Interactive / CLI Depth Probe**: `python -m ffAnalogNpu.core.depthProbe` (prompts for `L`, `best-epoch`, `clip` when flags are omitted; supports `-L <int>`, `--best-epoch` / `--no-best-epoch`, `--clip` / `--no-clip`, `--epochs <int>`).
+- **Stage S0 Benchmark**: `python -m ffAnalogNpu.core.benchmarkS0` — writes `artifacts/s0Benchmark.json`.
+- **Stage S1 Analog Co-Sim**: `python -m ffAnalogNpu.sim.benchmarkS1` — writes `artifacts/s1SpecGate.json`.
+- **Verification Gate**: `pytest -q` — must pass before any commit or stage transition.
+- **Agent Contracts**: `src/ffAnalogNpu/types.py` (frozen constants & `ClassifierProtocol` / `MacBackendProtocol`) and `doc/swOpord.md` (atomic unit specs & AST gate).
 
 ---
 

@@ -21,6 +21,8 @@ class FfModelS2(FfModelS1):
         alpha: float = 2.0,
         useCropSkip: bool = True,
         seed: int = 42,
+        rawCropDim: int = 2,
+        prevCropDim: int = 2,
     ) -> None:
         super().__init__(
             width=width,
@@ -29,6 +31,8 @@ class FfModelS2(FfModelS1):
             alpha=alpha,
             useCropSkip=useCropSkip,
             seed=seed,
+            rawCropDim=rawCropDim,
+            prevCropDim=prevCropDim,
         )
         self.emaReward = 0.25
         self.lastDopamine = 0.75
@@ -62,6 +66,8 @@ class FfModelS3(FfModelS1):
         sigmaXi: float = 0.08,
         useCropSkip: bool = True,
         seed: int = 42,
+        rawCropDim: int = 2,
+        prevCropDim: int = 2,
     ) -> None:
         super().__init__(
             width=width,
@@ -69,6 +75,8 @@ class FfModelS3(FfModelS1):
             numClasses=numClasses,
             useCropSkip=useCropSkip,
             seed=seed,
+            rawCropDim=rawCropDim,
+            prevCropDim=prevCropDim,
         )
         self.sigmaXi = sigmaXi
         self.lastDopamine = 0.0

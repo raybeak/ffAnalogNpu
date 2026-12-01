@@ -1,0 +1,45 @@
+{
+  "seeds": [
+    42
+  ],
+  "numLayers": 4,
+  "adcBits": 10,
+  "usePiTrim": true,
+  "bySigmaVth": {
+    "0.10": {
+      "BP_mismatched": {
+        "meanAcc": 0.87,
+        "stdAcc": 0.0
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.96,
+        "stdAcc": 0.0
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.87,
+        "stdAcc": 0.0
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0322
+      }
+    },
+    "0.15": {
+      "BP_mismatched": {
+        "meanAcc": 0.86,
+        "stdAcc": 0.0
+      },
+      "S1_cropOn": {
+        "meanAcc": 0.96,
+        "stdAcc": 0.0
+      },
+      "S2_dopamine": {
+        "meanAcc": 0.87,
+        "stdAcc": 0.0
+      },
+      "meanPiTrimErrV": {
+        "val": 0.0459
+      }
+    }
+  },
+  "elapsedSec": 1.3
+}

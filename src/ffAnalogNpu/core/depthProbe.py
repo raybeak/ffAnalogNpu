@@ -34,7 +34,9 @@ def _parseBoolInput(raw: str, default: bool) -> bool:
     raise ValueError(f"Invalid boolean input: {raw!r}")
 
 
-def _makeSpiralData(n: int, seed: int, numClasses: int = 4) -> tuple[np.ndarray, np.ndarray]:
+def _makeSpiralData(
+    n: int, seed: int, numClasses: int = 4, projSeed: int = 777
+) -> tuple[np.ndarray, np.ndarray]:
     """Nonlinear 4-class spiral embedded into 16D via fixed orthonormal lift."""
     rng = np.random.default_rng(seed)
     perClass = n // numClasses
@@ -47,7 +49,7 @@ def _makeSpiralData(n: int, seed: int, numClasses: int = 4) -> tuple[np.ndarray,
         ys.append(np.full(perClass, c, dtype=np.int64))
     x2 = np.concatenate(xs2, axis=0)
     y = np.concatenate(ys, axis=0)
-    lift = makeInputProjector(16, 2, seed=seed + 333)  # (2, 16) orthonormal rows
+    lift = makeInputProjector(16, 2, seed=projSeed)  # (2, 16) shared across train/test splits
     # Nonlinear lift: [x2 @ lift] + radial squared features
     x16 = x2 @ lift + 0.35 * ((x2 ** 2) @ lift)
     perm = rng.permutation(len(y))
@@ -56,8 +58,8 @@ def _makeSpiralData(n: int, seed: int, numClasses: int = 4) -> tuple[np.ndarray,
 
 def _loadDataset(dataset: str, nTrain: int, nTest: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     if dataset == "spiral":
-        xTr, yTr = _makeSpiralData(nTrain, seed)
-        xTe, yTe = _makeSpiralData(nTest, seed + 9000)
+        xTr, yTr = _makeSpiralData(nTrain, seed, projSeed=seed + 333)
+        xTe, yTe = _makeSpiralData(nTest, seed + 9000, projSeed=seed + 333)
         return xTr, yTr, xTe, yTe
     trainEnv = SyntheticClusterDataset(seed=seed)
     testEnv = SyntheticClusterDataset(seed=seed)

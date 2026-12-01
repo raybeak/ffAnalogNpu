@@ -1,0 +1,38 @@
+{
+  "seeds": [
+    42,
+    101,
+    202
+  ],
+  "spiral_L4": {
+    "BP_Adam": {
+      "meanAcc": 0.9521,
+      "stdAcc": 0.0281
+    },
+    "S1_cropOn": {
+      "meanAcc": 0.7208,
+      "stdAcc": 0.0744
+    },
+    "S2_dopamine": {
+      "meanAcc": 0.7854,
+      "stdAcc": 0.0587
+    },
+    "S3_scheduled": {
+      "meanAcc": 0.5167,
+      "stdAcc": 0.058
+    }
+  },
+  "regression_L2": {
+    "BP_Adam": {
+      "initMse": 0.4575,
+      "finalMse": 0.0234,
+      "mseReductionPct": 94.88
+    },
+    "S3_scheduled": {
+      "initMse": 0.4128,
+      "finalMse": 0.2031,
+      "mseReductionPct": 50.79
+    }
+  },
+  "elapsedSec": 35.54
+}

@@ -310,16 +310,20 @@ class PiCliBackend(CalibratorBackend):
     def __init__(
         self,
         model: str | None = None,
+        thinking: str | None = None,
         timeoutSec: float = 30.0,
     ) -> None:
         self.model = model or os.environ.get("PI_MODEL", "openai/gpt-4o-mini")
+        self.thinking = thinking or os.environ.get("PI_THINKING", "off")
         self.timeoutSec = timeoutSec
         self.totalCalls: int = 0
         self.parseSuccesses: int = 0
         self.clampCount: int = 0
+        self.lastError: str = ""
 
     def propose(self, sanitizedRecords: list[dict[str, Any]]) -> str:
         self.totalCalls += 1
+        self.lastError = ""
         prompt = _buildCalibratorPrompt(sanitizedRecords)
         cmd = [
             "pi",
@@ -333,6 +337,8 @@ class PiCliBackend(CalibratorBackend):
             "--no-tools",
             "--model",
             self.model,
+            "--thinking",
+            self.thinking,
             "--",
             prompt,
         ]
@@ -346,29 +352,33 @@ class PiCliBackend(CalibratorBackend):
                 check=False,
             )
             if proc.returncode != 0:
+                self.lastError = f"rc={proc.returncode}:{(proc.stderr or '').strip()[:160]}"
                 return ""
             return proc.stdout.strip()
-        except Exception:
+        except Exception as exc:
+            self.lastError = f"{type(exc).__name__}:{exc}"[:160]
             return ""
 
 
 class OpenAiCompatibleBackend(CalibratorBackend):
     """Stdlib HTTP backend (Ollama or environment-configured OpenAI-compatible API)."""
 
-    def __init__(self, timeoutSec: float = 20.0) -> None:
-        self.baseUrl = os.environ.get("LLM_API_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
-        self.apiKey = os.environ.get("LLM_API_KEY", "")
-        self.model = os.environ.get("LLM_MODEL", "qwen2.5:7b")
+    def __init__(
+        self,
+        model: str | None = None,
+        baseUrl: str | None = None,
+        apiKey: str | None = None,
+        timeoutSec: float = 20.0,
+    ) -> None:
+        self.baseUrl = (baseUrl or os.environ.get("LLM_API_BASE_URL", "http://127.0.0.1:11434/v1")).rstrip("/")
+        self.apiKey = apiKey if apiKey is not None else os.environ.get("LLM_API_KEY", "")
+        self.model = model or os.environ.get("LLM_MODEL", "qwen2.5:7b")
         self.timeoutSec = timeoutSec
+        self.lastError: str = ""
 
     def propose(self, sanitizedRecords: list[dict[str, Any]]) -> str:
-        prompt = (
-            "You are a Forward-Forward classifier meta-calibrator. "
-            "Analyze the sanitized telemetry array and output ONLY a JSON object with keys: "
-            "global_delta, group_overrides, recommended_action (adjust_params|trigger_replay|noop), "
-            "target_groups, diagnosis.\nTelemetry:\n"
-            + json.dumps(sanitizedRecords[-64:])
-        )
+        self.lastError = ""
+        prompt = _buildCalibratorPrompt(sanitizedRecords)
         body = json.dumps(
             {
                 "model": self.model,
@@ -385,9 +395,13 @@ class OpenAiCompatibleBackend(CalibratorBackend):
             headers=headers,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=self.timeoutSec) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        return str(payload["choices"][0]["message"]["content"])
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeoutSec) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            return str(payload["choices"][0]["message"]["content"])
+        except Exception as exc:
+            self.lastError = f"{type(exc).__name__}:{exc}"[:160]
+            return ""
 
 
 class ClampedLlmCalibrator:

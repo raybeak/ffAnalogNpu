@@ -1,0 +1,37 @@
+{
+  "seed": 42,
+  "nCycles": 14,
+  "pidBaseline": {
+    "backend": "pid",
+    "endTestAcc": 0.125,
+    "peakTestAcc": 1.0,
+    "parseSuccessRate": 0.0,
+    "rollbackCount": 0,
+    "watchdogTripped": false,
+    "p99CallMs": 0.0,
+    "errorCount": 0,
+    "lastError": ""
+  },
+  "evaluated": {
+    "backend": "oracle",
+    "endTestAcc": 0.1667,
+    "peakTestAcc": 1.0,
+    "parseSuccessRate": 1.0,
+    "rollbackCount": 1,
+    "watchdogTripped": false,
+    "p99CallMs": 0.692,
+    "errorCount": 0,
+    "lastError": ""
+  },
+  "flakyAdversarial": {
+    "backend": "flaky_mock",
+    "endTestAcc": 0.1667,
+    "peakTestAcc": 1.0,
+    "parseSuccessRate": 0.7857,
+    "rollbackCount": 1,
+    "watchdogTripped": false,
+    "p99CallMs": 0.036,
+    "errorCount": 2,
+    "lastError": ""
+  }
+}

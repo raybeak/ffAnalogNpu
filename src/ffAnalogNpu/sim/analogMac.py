@@ -122,3 +122,78 @@ class UnipolarMosfetCrossbar4x4:
                 out[r:rEnd] += self.matmul4x4(xTile, wTile)[: rEnd - r]
                 reloads += 1
         return out, {"tileReloads": float(reloads), "latencyUs": reloads * self.cfg.tileReloadUs}
+
+    def matmulTiledFast(
+        self, xVec: np.ndarray, wMat: np.ndarray
+    ) -> tuple[np.ndarray, dict[str, float]]:
+        """Vectorized 4x4 tiled MAC matching matmulTiled physics without Python tile loops."""
+        outBatch, stats = self.matmulMatrixFast(np.asarray(xVec, dtype=np.float64)[None, :], wMat)
+        return outBatch[0], stats
+
+    def matmulMatrixFast(
+        self, xBatch: np.ndarray, wMat: np.ndarray, droopDecay: float = 1.0
+    ) -> tuple[np.ndarray, dict[str, float]]:
+        """Vectorized batched (B, D_in) @ (D_out, D_in).T over 4x4 MOSFET crossbar tiles."""
+        c = self.cfg
+        xIn = np.atleast_2d(np.asarray(xBatch, dtype=np.float64))
+        w = np.asarray(wMat, dtype=np.float64)
+        bsz = xIn.shape[0]
+        dOut, dIn = w.shape
+        nR = (dOut + 3) // 4
+        nC = (dIn + 3) // 4
+        pOut, pIn = nR * 4, nC * 4
+
+        wPad = np.zeros((pOut, pIn), dtype=np.float64)
+        wPad[:dOut, :dIn] = w
+        wTiles = wPad.reshape(nR, 4, nC, 4).transpose(0, 2, 1, 3)  # (nR, nC, 4, 4)
+
+        xPad = np.zeros((bsz, pIn), dtype=np.float64)
+        xPad[:, :dIn] = xIn
+        xTiles = xPad.reshape(bsz, nC, 4)  # (B, nC, 4)
+
+        wMaxAbs = np.maximum(np.max(np.abs(wTiles), axis=(-2, -1), keepdims=True), 1e-6)  # (nR, nC, 1, 1)
+        vTarget = self.vGateMid + (wTiles / wMaxAbs) * self.halfSpan + self.vTrim[None, None, :, :]
+        if c.qInj > 0.0:
+            vTarget = vTarget + self.rng.normal(0.0, c.qInj / c.cGate, size=vTarget.shape)
+        vGate = np.clip(vTarget, c.vGateMin, c.vGateMax)
+        if droopDecay < 1.0:
+            vGate = c.vRef + (vGate - c.vRef) * droopDecay
+
+        vOv = np.maximum((vGate - c.vRef) - self.vTh[None, None, :, :], 0.0)  # (nR, nC, 4, 4)
+        vOvMid = self.vGateMid - c.vRef - c.vThNominal
+        levels = float((1 << c.adcBits) - 1)
+        span = c.vRef - 0.2
+
+        xScale = np.maximum(np.max(np.abs(xTiles), axis=-1, keepdims=True), 1e-6)  # (B, nC, 1)
+        outTiles = np.zeros((bsz, nR, nC, 4), dtype=np.float64)
+
+        for sign, xPhase in ((1.0, np.maximum(xTiles, 0.0)), (-1.0, np.maximum(-xTiles, 0.0))):
+            active = np.any(xPhase > 0.0, axis=-1)  # (B, nC)
+            if not np.any(active):
+                continue
+            dVin = np.clip((xPhase / xScale) * c.maxDeltaVin, 0.0, c.maxDeltaVin)  # (B, nC, 4)
+            # Broadcast: vOv (1, nR, nC, 4, 4) with dVin (B, 1, nC, 1, 4)
+            dV = dVin[:, None, :, None, :]
+            iD = c.betaMos * np.maximum(vOv[None, ...] * dV - 0.5 * (dV ** 2), 0.0)
+            iCol = np.sum(iD, axis=-1)  # (B, nR, nC, 4)
+            noise = (
+                self.rng.normal(0.0, c.thermalNoiseStd, size=iCol.shape)
+                if c.thermalNoiseStd > 0.0
+                else 0.0
+            )
+            vOut = c.vRef - c.rFeedback * iCol + self.vOs[None, None, None, :] + noise
+            satMask = ((vOut < 0.2) | (vOut > c.vRef)) & active[:, None, :, None]
+            self.saturationCount += int(np.sum(satMask))
+            vClip = np.clip(vOut, 0.2, c.vRef)
+            vQuant = 0.2 + np.round(((vClip - 0.2) / span) * levels) * (span / levels)
+            iMeas = (c.vRef - vQuant) / c.rFeedback
+            iBase = c.betaMos * np.sum(vOvMid * dVin - 0.5 * (dVin ** 2), axis=-1)  # (B, nC)
+            mac = (
+                (iMeas - iBase[:, None, :, None])
+                / (c.betaMos * self.halfSpan * c.maxDeltaVin)
+            ) * xScale[:, None, :, :] * wMaxAbs[None, ..., 0]
+            outTiles += sign * mac * active[:, None, :, None]
+
+        out = np.sum(outTiles, axis=2).reshape(bsz, pOut)[:, :dOut]
+        reloads = float(nR * nC)
+        return out, {"tileReloads": reloads, "latencyUs": reloads * c.tileReloadUs}
